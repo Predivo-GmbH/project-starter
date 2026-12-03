@@ -73,14 +73,16 @@ shared signed-in Chrome on port 19223.
 **Pass mark: total >= 14 of 20 and no criterion below 3.** Any route that failed to load or any axe
 `critical` violation caps Function at 2.
 
-**Advice only until 2026-12-03.** Until then the score is advice: report PASS/FAIL against the pass
-mark, but a FAIL on Design quality or Originality alone never blocks a merge or a release. Function
-and Craft P0 findings (broken route, critical a11y violation, broken feature) still block, as before.
+**A FAIL blocks the merge (since 2026-12-03).** A FAIL against the pass mark (total below 14 of 20, or
+any criterion below 3) is a BLOCK verdict: the change does not merge
+until it is fixed and re-scored to a PASS by a new review. A taste-only disagreement that moves no
+criterion goes to the summary as a note, never into the score. Function and Craft P0 findings (broken
+route, critical a11y violation, broken feature) block as before.
 
 Put this at the top of your report:
 
 ```
-Rubric: Design quality x/5 · Originality x/5 · Craft x/5 · Function x/5 = xx/20 -> PASS|FAIL (advice only until 2026-12-03)
+Rubric: Design quality x/5 · Originality x/5 · Craft x/5 · Function x/5 = xx/20 -> PASS|FAIL (blocking)
 Rendered: <OUT dir> · routes: <list> · widths 390/768/1440 · axe violations: <critical>/<serious>/<moderate>/<minor>
 ```
 
@@ -156,7 +158,7 @@ Categorize all findings:
 ## Executive Summary
 **Grade**: [A+ to F]
 **Overall**: [1-2 sentence assessment]
-Rubric: Design quality x/5 · Originality x/5 · Craft x/5 · Function x/5 = xx/20 -> PASS|FAIL (advice only until 2026-12-03)
+Rubric: Design quality x/5 · Originality x/5 · Craft x/5 · Function x/5 = xx/20 -> PASS|FAIL (blocking)
 Rendered: [OUT dir] · routes: [list] · widths 390/768/1440 · axe violations: [critical]/[serious]/[moderate]/[minor]
 
 ## Strengths

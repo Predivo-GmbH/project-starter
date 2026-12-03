@@ -17,3 +17,13 @@ than diffs.
   (the pages are fine, the measurement was wrong); a browser test in `guards.yml`, which has no Chromium.
 - **Same change:** predivo-ch/mitchind#245, predivo-ch/ChannelMover#231, predivo-ch/ReplyFlow#173. Board row
   `design-lint-blocks-staging-deploys-from-2026-11-26`.
+
+## 2026-12-03 The design-review rubric score blocks the merge (board design-review-score-becomes-a-gate-from-2026-12-03)
+The reviewer agents' rubric (design quality, originality, craft, function; pass mark 14/20, no criterion below 3)
+switched from advice to blocking on the planned date: a FAIL is a BLOCK verdict and the change does not merge until
+it is re-scored to a PASS. Chosen although the two-week advice period produced no scored review to calibrate
+against: a search of the laptop's session transcripts, every pull request in the six product repos, the shared
+records and the board evidence since 20.11 found 0 rubric scores. The plan's only reason to recalibrate first (a
+FAIL on work Roger accepted) therefore never arose. Alternative not taken: keep it advice-only until a number of real
+scores exist. Pass mark and criteria unchanged; the gate lives in the agent's verdict, no CI step was added (an AI
+step in CI is Roger's decision). Technical.
