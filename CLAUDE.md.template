@@ -80,6 +80,10 @@ After a PR review catches issues, run `/learn` to:
 - All components must support light and dark mode
 - Comments explain 'why', not 'what'
 
+### Documentation (Confluence)
+- The project's documentation for a stand-in is written in `docs/confluence` from the template `C:\Business\Docs\confluence\template\full` (a public repository keeps it in business-docs `confluence/projects/<name>` instead) and is listed once in `C:\Business\Docs\confluence\spaces.json`. The publisher puts it into the project's Confluence space by itself within 15 minutes.
+- A change that alters how the product works updates those pages in the same pull request, together with `docs/FEATURES.md` and `DECISIONS.md` (factory docs `06-engineering-rules.md`, «PROJECT DOCUMENTATION MOVES WITH THE CODE AND PUBLISHES ITSELF»).
+
 ---
 
 ## Branch Strategy
