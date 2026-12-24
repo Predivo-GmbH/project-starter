@@ -1,0 +1,119 @@
+// The nightly moves to a fresh GitHub machine when the web host never answered the first one, and only then.
+// The check itself is taken out of the deploy workflow and really run in bash, with a curl and a sleep that are stand-ins.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+
+// The starter keeps this workflow as deploy-supabase-staged.yml.template; a project made from it keeps it as deploy.yml.
+// A static project has no staging tests, so there is nothing to hold there. The starter itself must always have it.
+const workflows = new URL('../../.github/workflows/', import.meta.url)
+const names = fs.readdirSync(workflows).filter((name) => /^deploy.*\.ya?ml(\.template)?$/.test(name))
+const found = names.map((name) => fs.readFileSync(new URL(name, workflows), 'utf8').replaceAll('\r\n', '\n'))
+  .filter((text) => text.includes('\n  e2e-staging:\n') && text.includes('e2e-staging-machine-2'))
+if (names.some((name) => name.endsWith('.template'))) assert.equal(found.length, 1, 'the staged template lost its spare machines')
+const deploy = found[0]
+const skip = deploy ? false : 'this project has no staging tests with spare machines'
+
+/** One job's text without its comments. */
+function job(name) {
+  const after = deploy.split(`\n  ${name}:\n`)
+  assert.equal(after.length, 2, `the deploy workflow must have exactly one job ${name}`)
+  return after[1].split(/\n {2}[\w-]+:\n/)[0].replace(/^\s*#.*\n/gm, '')
+}
+
+/** The shell script of the step "Verify staging is alive", as GitHub would run it. */
+function aliveScript() {
+  const step = job('e2e-staging').split(/\n(?= {6}- )/).find((part) => part.includes('- name: Verify staging is alive'))
+  assert.ok(step, 'e2e-staging has no step "Verify staging is alive"')
+  assert.match(step, /\n {8}id: alive\n/)
+  const [, body] = step.split('\n        run: |\n')
+  return body.split('\n').map((line) => line.slice(10)).join('\n').replace(/\$\{\{[^}]*\}\}/g, 'x')
+}
+
+/** Run it: `codes` are what curl prints per try; a code of "000" also makes curl fail, as the real one does. */
+function run(codes, follows) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alive-'))
+  try {
+    const stubs = [
+      'n=0',
+      'sleep() { :; }',
+      'curl() { local c; read -r c < codes; tail -n +2 codes > rest; mv rest codes; printf %s "$c"; [ "$c" != 000 ]; }',
+    ].join('\n')
+    fs.writeFileSync(path.join(dir, 'codes'), codes.join('\n') + '\n')
+    fs.writeFileSync(path.join(dir, 'output'), '')
+    fs.writeFileSync(path.join(dir, 'step.sh'), `${stubs}\n${aliveScript()}`)
+    const { status, stdout, stderr } = spawnSync('bash', ['-e', 'step.sh'], {
+      cwd: dir, encoding: 'utf8', timeout: 30_000, env: { ...process.env, GITHUB_OUTPUT: 'output', NEXT_MACHINE_FOLLOWS: follows },
+    })
+    return { status, output: fs.readFileSync(path.join(dir, 'output'), 'utf8').trim(), log: stdout + stderr }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+const SILENT = Array(6).fill('000')
+
+test('a host that answers lets the tests run', { skip }, () => {
+  for (const codes of [['200'], ['000', '000', '200']]) {
+    const { status, output, log } = run(codes, 'true')
+    assert.equal(status, 0, log)
+    assert.equal(output, '')
+    assert.match(log, /health check passed/)
+  }
+})
+
+test('no answer at all hands over to the next machine, when there is one', { skip }, () => {
+  const { status, output, log } = run(SILENT, 'true')
+  assert.equal(status, 0, log)
+  assert.equal(output, 'host_silent=true')
+})
+
+test('no answer at all is red on a release and on the last machine', { skip }, () => {
+  const { status, output, log } = run(SILENT, 'false')
+  assert.equal(status, 1, log)
+  assert.equal(output, '')
+  assert.match(log, /::error::The web host did not answer/)
+})
+
+test('any real answer keeps the run on its machine: green with a later 200, else red, never handed over', { skip }, () => {
+  const recovered = run(['000', '500', '200'], 'true')
+  assert.equal(recovered.status, 0, recovered.log)
+  assert.equal(recovered.output, '')
+  for (const code of ['500', '401', '403']) {
+    for (const codes of [Array(6).fill(code), ['000', '000', code, '000', '000', '000']]) {
+      const { status, output, log } = run(codes, 'true')
+      assert.equal(status, 1, log)
+      assert.equal(output, '')
+      assert.match(log, /::error::Staging returned HTTP/)
+    }
+  }
+})
+
+test('only the nightly has spare machines, two of them, and the last one has no successor', { skip }, () => {
+  assert.match(job('e2e-staging'), /\n {6}NEXT_MACHINE_FOLLOWS: \$\{\{ github\.event_name == 'schedule' \}\}\n/)
+  for (const [name, before, follows] of [
+    ['e2e-staging-machine-2', 'e2e-staging', 'true'],
+    ['e2e-staging-machine-3', 'e2e-staging-machine-2', 'false'],
+  ]) {
+    const text = job(name)
+    assert.match(text, new RegExp(`^ {4}needs: ${before}\n`))
+    assert.ok(text.includes(`\n    if: \${{ !cancelled() && github.event_name == 'schedule' && needs.${before}.outputs.host_silent == 'true' }}\n`), name)
+    assert.ok(text.includes(`\n      NEXT_MACHINE_FOLLOWS: '${follows}'\n`), name)
+    assert.match(text, /\n {4}steps: \*e2e-staging-steps\n/)
+    assert.equal(text.includes('host_silent: ${{ steps.alive.outputs.host_silent }}'), follows === 'true', name)
+  }
+  assert.doesNotMatch(deploy, /e2e-staging-machine-4/)
+  for (const name of ['e2e-staging', 'e2e-staging-machine-2', 'e2e-staging-machine-3']) assert.doesNotMatch(job(name), /continue-on-error/)
+})
+
+test('a machine without an answer runs no test, and a release still needs e2e-staging itself', { skip }, () => {
+  const steps = job('e2e-staging').split(/\n(?= {6}- )/)
+  const step = (name) => steps.find((part) => part.includes(`- name: ${name}`))
+  assert.match(step('Run staging E2E tests'), /\n {8}if: steps\.alive\.outputs\.host_silent != 'true'\n/)
+  assert.match(step('Upload test results'), /\n {8}if: always\(\) && steps\.alive\.outputs\.host_silent != 'true'\n/)
+  assert.match(job('deploy'), /^ {4}needs: \[[^\n]*\be2e-staging\b(?!-machine)[^\n]*\]\n/)
+  assert.match(job('deploy'), /\n {4}if: github\.event_name == 'workflow_dispatch' && /)
+})
