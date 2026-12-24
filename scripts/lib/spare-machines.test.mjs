@@ -94,6 +94,8 @@ test('any real answer keeps the run on its machine: green with a later 200, else
 
 test('only a push has spare machines, two of them, and the last one has no successor', { skip }, () => {
   assert.match(job('e2e-staging'), /\n {6}NEXT_MACHINE_FOLLOWS: \$\{\{ github\.event_name == 'push' \}\}\n/)
+  // Without this output a silent host would leave the first job green, both spare jobs skipped and no test run.
+  assert.ok(job('e2e-staging').includes('\n    outputs:\n      host_silent: ${{ steps.alive.outputs.host_silent }}\n'), 'e2e-staging must export host_silent')
   for (const [name, before, follows] of [
     ['e2e-staging-machine-2', 'e2e-staging', 'true'],
     ['e2e-staging-machine-3', 'e2e-staging-machine-2', 'false'],
