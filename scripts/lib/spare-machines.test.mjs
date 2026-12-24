@@ -8,14 +8,14 @@ import path from 'node:path'
 import test from 'node:test'
 
 // The starter keeps this workflow as deploy-supabase-staged.yml.template; a project made from it keeps it as deploy.yml.
-// A static project has no staging tests, so there is nothing to hold there. The starter itself must always have it.
+// It is found by its staging deploy, so a project that loses its staging tests fails here. A static project has neither.
 const workflows = new URL('../../.github/workflows/', import.meta.url)
 const names = fs.readdirSync(workflows).filter((name) => /^deploy.*\.ya?ml(\.template)?$/.test(name))
 const found = names.map((name) => fs.readFileSync(new URL(name, workflows), 'utf8').replaceAll('\r\n', '\n'))
-  .filter((text) => text.includes('\n  e2e-staging:\n'))
-if (names.some((name) => name.endsWith('.template'))) assert.equal(found.length, 1, 'the starter must have exactly one deploy workflow with staging tests')
+  .filter((text) => /^ {2}deploy-staging:/m.test(text))
+if (names.some((name) => name.endsWith('.template'))) assert.equal(found.length, 1, 'the starter must have exactly one deploy workflow with a staging deploy')
 const deploy = found[0]
-const skip = deploy ? false : 'this project has no staging tests (job e2e-staging)'
+const skip = deploy ? false : 'this project has no staging deploy (job deploy-staging)'
 
 /** One job's text without its comments. */
 function job(name) {
