@@ -12,10 +12,10 @@ import test from 'node:test'
 const workflows = new URL('../../.github/workflows/', import.meta.url)
 const names = fs.readdirSync(workflows).filter((name) => /^deploy.*\.ya?ml(\.template)?$/.test(name))
 const found = names.map((name) => fs.readFileSync(new URL(name, workflows), 'utf8').replaceAll('\r\n', '\n'))
-  .filter((text) => text.includes('\n  e2e-staging:\n') && text.includes('e2e-staging-machine-2'))
-if (names.some((name) => name.endsWith('.template'))) assert.equal(found.length, 1, 'the staged template lost its spare machines')
+  .filter((text) => text.includes('\n  e2e-staging:\n'))
+if (names.some((name) => name.endsWith('.template'))) assert.equal(found.length, 1, 'the starter must have exactly one deploy workflow with staging tests')
 const deploy = found[0]
-const skip = deploy ? false : 'this project has no staging tests with spare machines'
+const skip = deploy ? false : 'this project has no staging tests (job e2e-staging)'
 
 /** One job's text without its comments. */
 function job(name) {
@@ -34,7 +34,7 @@ function aliveScript() {
 }
 
 /** Run it: `codes` are what curl prints per try; a code of "000" also makes curl fail, as the real one does. */
-function run(codes, follows) {
+function run(codes, follows, machine = 'github-hosted') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'alive-'))
   try {
     const stubs = [
@@ -46,7 +46,7 @@ function run(codes, follows) {
     fs.writeFileSync(path.join(dir, 'output'), '')
     fs.writeFileSync(path.join(dir, 'step.sh'), `${stubs}\n${aliveScript()}`)
     const { status, stdout, stderr } = spawnSync('bash', ['-e', 'step.sh'], {
-      cwd: dir, encoding: 'utf8', timeout: 30_000, env: { ...process.env, GITHUB_OUTPUT: 'output', NEXT_MACHINE_FOLLOWS: follows },
+      cwd: dir, encoding: 'utf8', timeout: 30_000, env: { ...process.env, GITHUB_OUTPUT: 'output', NEXT_MACHINE_FOLLOWS: follows, RUNNER_ENVIRONMENT: machine },
     })
     return { status, output: fs.readFileSync(path.join(dir, 'output'), 'utf8').trim(), log: stdout + stderr }
   } finally {
@@ -71,11 +71,13 @@ test('no answer at all hands over to the next machine, when there is one', { ski
   assert.equal(output, 'host_silent=true')
 })
 
-test('no answer at all is red on a release and on the last machine', { skip }, () => {
-  const { status, output, log } = run(SILENT, 'false')
-  assert.equal(status, 1, log)
-  assert.equal(output, '')
-  assert.match(log, /::error::The web host did not answer/)
+test('no answer at all is red on a release, on the last machine, and on a machine of our own', { skip }, () => {
+  for (const [follows, machine] of [['false', 'github-hosted'], ['true', 'self-hosted']]) {
+    const { status, output, log } = run(SILENT, follows, machine)
+    assert.equal(status, 1, log)
+    assert.equal(output, '')
+    assert.match(log, /::error::The web host did not answer/)
+  }
 })
 
 test('any real answer keeps the run on its machine: green with a later 200, else red, never handed over', { skip }, () => {

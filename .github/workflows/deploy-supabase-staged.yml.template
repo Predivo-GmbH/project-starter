@@ -366,12 +366,13 @@ jobs:
             echo "::error::Staging returned HTTP $STATUS after 6 attempts - likely .htaccess error. Blocking production deploy."
             exit 1
           fi
-          if [ "$NEXT_MACHINE_FOLLOWS" = true ]; then
+          # Only from a GitHub machine: with RUNNER_LABEL set, the next job could land on the very machine that failed.
+          if [ "$NEXT_MACHINE_FOLLOWS" = true ] && [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
             echo "host_silent=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::The web host did not answer this GitHub machine at all. No test ran here; the next job runs them on a fresh machine."
+            echo "::warning::The web host did not answer this machine at all. No test ran here; the next job runs them on a fresh machine."
             exit 0
           fi
-          echo "::error::The web host did not answer this GitHub machine at all (6 attempts). Blocking production deploy. If the site is up, re-run the failed jobs: a re-run gets a fresh machine."
+          echo "::error::The web host did not answer this machine at all (6 attempts). Blocking production deploy. If the site is up, re-run the failed jobs: on GitHub's machines a re-run gets a fresh one."
           exit 1
 
       - name: Run staging E2E tests
@@ -395,6 +396,7 @@ jobs:
   # never helps, so the same steps run on a fresh one, twice at most (on 19.12 and 24.12 two in a row got no answer):
   #   - only on a push, whose production job never runs. A release never gets here: e2e-staging fails there as before,
   #     and `deploy` needs e2e-staging itself;
+  #   - only from one of GitHub's own machines. On a machine of ours (RUNNER_LABEL) the first job goes red, as before;
   #   - only when all six tries got no answer. Any HTTP answer keeps the run on its machine, which then needs a 200;
   #   - the last machine has no successor, so a host that is really down still turns the run red;
   #   - inside the run, not as a re-run sent from outside, which could push a waiting deploy out of its queue.
