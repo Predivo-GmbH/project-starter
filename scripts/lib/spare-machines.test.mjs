@@ -1,4 +1,4 @@
-// The nightly moves to a fresh GitHub machine when the web host never answered the first one, and only then.
+// The staging tests of a push move to a fresh GitHub machine when the web host never answered the first one, and only then.
 // The check itself is taken out of the deploy workflow and really run in bash, with a curl and a sleep that are stand-ins.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -92,15 +92,15 @@ test('any real answer keeps the run on its machine: green with a later 200, else
   }
 })
 
-test('only the nightly has spare machines, two of them, and the last one has no successor', { skip }, () => {
-  assert.match(job('e2e-staging'), /\n {6}NEXT_MACHINE_FOLLOWS: \$\{\{ github\.event_name == 'schedule' \}\}\n/)
+test('only a push has spare machines, two of them, and the last one has no successor', { skip }, () => {
+  assert.match(job('e2e-staging'), /\n {6}NEXT_MACHINE_FOLLOWS: \$\{\{ github\.event_name == 'push' \}\}\n/)
   for (const [name, before, follows] of [
     ['e2e-staging-machine-2', 'e2e-staging', 'true'],
     ['e2e-staging-machine-3', 'e2e-staging-machine-2', 'false'],
   ]) {
     const text = job(name)
     assert.match(text, new RegExp(`^ {4}needs: ${before}\n`))
-    assert.ok(text.includes(`\n    if: \${{ !cancelled() && github.event_name == 'schedule' && needs.${before}.outputs.host_silent == 'true' }}\n`), name)
+    assert.ok(text.includes(`\n    if: \${{ !cancelled() && github.event_name == 'push' && needs.${before}.outputs.host_silent == 'true' }}\n`), name)
     assert.ok(text.includes(`\n      NEXT_MACHINE_FOLLOWS: '${follows}'\n`), name)
     assert.match(text, /\n {4}steps: \*e2e-staging-steps\n/)
     assert.equal(text.includes('host_silent: ${{ steps.alive.outputs.host_silent }}'), follows === 'true', name)

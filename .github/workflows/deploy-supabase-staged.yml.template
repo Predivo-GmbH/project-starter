@@ -16,9 +16,6 @@
 #   - staging-alive check = RETRY LOOP, not a single curl  (§3d)
 #   - prod job gated on workflow_dispatch + confirm=deploy (§4)
 #
-# OPT-IN: a nightly E2E run (`schedule:`) on GitHub's own machines uses the spare machines below e2e-staging. They do
-# nothing until the project adds a `schedule:` trigger and lets e2e-staging run on it. Worked example: BoatBuddy.
-#
 # {{PLACEHOLDERS}} to fill:
 #   {{BRANCH}}              default branch (main | master)
 #   {{PROD_DOMAIN}}         e.g. myproject.com  or  myproject.predivo.ch
@@ -318,9 +315,9 @@ jobs:
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
-      # NIGHTLY ONLY: another machine follows when the web host never answers this one (e2e-staging-machine-2, below).
-      # On a push or a release this is 'false', so this job still goes red unless the tests really ran and passed.
-      NEXT_MACHINE_FOLLOWS: ${{ github.event_name == 'schedule' }}
+      # PUSH ONLY: another machine follows when the web host never answers this one (e2e-staging-machine-2, below).
+      # On a release this is 'false', so a release still goes red here unless these tests really ran and passed.
+      NEXT_MACHINE_FOLLOWS: ${{ github.event_name == 'push' }}
     outputs:
       host_silent: ${{ steps.alive.outputs.host_silent }}
     # One list of steps for all three machines (YAML anchor), so they cannot drift apart.
@@ -393,18 +390,19 @@ jobs:
           name: staging-e2e-results
           path: playwright-report/
 
-  # THE NIGHTLY'S SPARE MACHINES (opt-in, 2026-12-24). Since 17.12.2026 the web host (Metanet) now and then does not
+  # SPARE MACHINES FOR THE STAGING TESTS (2026-12-24). Since 17.12.2026 the web host (Metanet) now and then does not
   # answer some of GitHub's machines at all, while the next machine connects at once. Trying again on the SAME machine
   # never helps, so the same steps run on a fresh one, twice at most (on 19.12 and 24.12 two in a row got no answer):
-  #   - only on a `schedule` run, which must deploy nothing. Without a `schedule:` trigger these jobs never run;
+  #   - only on a push, whose production job never runs. A release never gets here: e2e-staging fails there as before,
+  #     and `deploy` needs e2e-staging itself;
   #   - only when all six tries got no answer. Any HTTP answer keeps the run on its machine, which then needs a 200;
-  #   - the last machine has no successor, so a host that is really down still turns the nightly red;
+  #   - the last machine has no successor, so a host that is really down still turns the run red;
   #   - inside the run, not as a re-run sent from outside, which could push a waiting deploy out of its queue.
   # A project whose staging deploy and tests share a `staging-site` concurrency group puts these jobs in it as well.
-  # Guard: scripts/lib/nightly-spare-machines.test.mjs.
+  # BoatBuddy has the same jobs on its nightly run (gate-e2e). Guard: scripts/lib/spare-machines.test.mjs.
   e2e-staging-machine-2:
     needs: e2e-staging
-    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.e2e-staging.outputs.host_silent == 'true' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.e2e-staging.outputs.host_silent == 'true' }}
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
@@ -415,7 +413,7 @@ jobs:
 
   e2e-staging-machine-3:
     needs: e2e-staging-machine-2
-    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.e2e-staging-machine-2.outputs.host_silent == 'true' }}
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.e2e-staging-machine-2.outputs.host_silent == 'true' }}
     runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:

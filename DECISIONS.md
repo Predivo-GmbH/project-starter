@@ -28,12 +28,12 @@ FAIL on work Roger accepted) therefore never arose. Alternative not taken: keep 
 scores exist. Pass mark and criteria unchanged; the gate lives in the agent's verdict, no CI step was added (an AI
 step in CI is Roger's decision). Technical.
 
-## 2026-12-24 The staged deploy template carries spare machines for a nightly E2E run (opt-in)
-The web host does not answer some of GitHub's own machines since 17.12. BoatBuddy must use those (SR-SUP-08), and its
+## 2026-12-24 The staged deploy template carries spare machines for its staging tests
+The web host does not answer some of GitHub's own machines since 17.12, while the next one connects at once. BoatBuddy's
 nightly went red for it on 19.12, 23.12 and 24.12 with the site up. Chosen: `deploy-supabase-staged.yml.template` gets
-two spare jobs with the same steps as `e2e-staging` (one YAML anchor). They run only on a `schedule` run and only when
-all six tries got no HTTP answer. The template has no `schedule:` trigger, so nothing changes for a project that does
-not add one; pushes and releases behave exactly as before. BoatBuddy's deploy.yml carries the same shape on its job
-`gate-e2e` (Predivo-GmbH/BoatBuddy#67). Alternatives: keep it in BoatBuddy only (against the rule that deploy
-configuration comes from this template); a workflow that re-runs from outside (it can push a waiting deploy out of its
-queue). Technical.
+two spare jobs with the same steps as `e2e-staging` (one YAML anchor). They run only on a push, and only when all six
+tries got no HTTP answer; the last one still goes red. A release behaves exactly as before. BoatBuddy's deploy.yml has
+the same jobs on its nightly run (Predivo-GmbH/BoatBuddy#67). Alternatives: tie them to a `schedule:` run here as well
+(the delivery check forbids a scheduled deploy workflow, and such a run would deploy staging); keep it in BoatBuddy only
+(against the rule that deploy configuration comes from this template); a workflow that re-runs from outside (it can push
+a waiting deploy out of its queue). Technical.
